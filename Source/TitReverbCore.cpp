@@ -18,7 +18,7 @@ Voicing voicingFor (int mode)
         case Chamber: { const float r[4] = { 0.767f, 1.062f, 3.756f, 0.223f }, c[kCurve] = { 0.66f, -3.15f, 7.72f, -3.27f, 0.91f, 1.27f, -1.96f, 0.24f, -19.96f }; set (r, c, 0.0607f, 5.0f, 2.930f, 1.00f);  break; }
         case Hall: { const float r[4] = { 1.110f, 0.914f, 1.584f, 0.374f }, c[kCurve] = { -23.04f, -12.41f, -7.88f, -5.70f, -4.11f, -3.68f, -4.17f, -4.99f, -5.73f }; set (r, c, 0.1000f, 8.3f, 2.000f, 1.40f);  break; }
         case Room: { const float r[4] = { 1.003f, 1.055f, 1.068f, 0.694f }, c[kCurve] = { -1.17f, -1.61f, 2.20f, -0.64f, 0.30f, 0.08f, -0.04f, -0.30f, 0.83f }; set (r, c, 0.2700f, 9.2f, 1.980f, 1.20f); v.outGainDb = -0.5f; break; }
-        default: { const float r[4] = { 1.069f, 0.975f, 0.85f, 1.70f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -4.89f, -2.74f, -5.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
+        default: { const float r[4] = { 1.069f, 0.975f, 0.85f, 1.70f }, c[kCurve] = { -5.68f, -3.61f, -8.27f, -5.13f, -4.34f, -5.65f, -6.10f, -5.70f, -8.20f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; v.outGainDb = 3.5f; break; }
     }
     return v;
 }
@@ -115,7 +115,7 @@ void Reverb::updateDerived()
         hp[c].highpass (fs, std::min (std::max (P.lowCutHz, 10.f), 2000.f));
         lp[c].lowpass (fs, std::min (std::max (P.highCutHz, 500.f), 0.45f * (float) fs));
     }
-    for (int c = 0; c < 2; ++c) for (int q = 0; q < 2; ++q) fbLp[c][q].lowpass (fs, std::min (std::max (P.highCutHz, 1000.f), 0.45f * (float) fs));   // el desplazamiento sube una octava cada vuelta: el corte agudo evita que se acumule
+    for (int c = 0; c < 2; ++c) for (int q = 0; q < 2; ++q) fbLp[c][q].lowpass (fs, std::min (std::max (P.mode == Shim && P.highCutHz >= 7900.f ? 20000.f : P.highCutHz, 1000.f), 0.45f * (float) fs));   // el desplazamiento sube una octava cada vuelta: el corte agudo evita que se acumule
     for (int c = 0; c < 2; ++c) for (int q = 0; q < 2; ++q) fbHp[c][q].highpass (fs, 150.0);   // las componentes muy graves se mapean sobre si mismas al desplazar y se acumularian
     wetGain = dbToLin (V.outGainDb);
 }
@@ -211,7 +211,7 @@ void Reverb::process (float& l, float& r)
     wl *= gateMul * wetGain; wr *= gateMul * wetGain;
     for (int k = 0; k < kCurve; ++k) { if (std::fabs (V.curveDb[k] + P.curveDb[k]) > 0.02f) { wl = curve[0][k].process (wl); wr = curve[1][k].process (wr); } }
     if (P.lowCutHz > 21.f) { wl = hp[0].process (wl); wr = hp[1].process (wr); }
-    if (P.highCutHz < 19500.f) { wl = lp[0].process (wl); wr = lp[1].process (wr); }
+    if (P.highCutHz < (P.mode == Shim ? 7900.f : 19500.f)) { wl = lp[0].process (wl); wr = lp[1].process (wr); }   // Shim: la curva de color ya lleva el High Cut de fabrica (8 kHz) del original; solo filtra de mas por debajo
     l = dry0 * (1.f - P.mix) + wl * P.mix;
     r = dry1 * (1.f - P.mix) + wr * P.mix;
 }
