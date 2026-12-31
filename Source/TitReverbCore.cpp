@@ -18,7 +18,7 @@ Voicing voicingFor (int mode)
         case Chamber: { const float r[4] = { 0.767f, 1.062f, 3.756f, 0.223f }, c[kCurve] = { 0.66f, -3.15f, 7.72f, -3.27f, 0.91f, 1.27f, -1.96f, 0.24f, -19.96f }; set (r, c, 0.0607f, 5.0f, 2.930f, 1.00f);  break; }
         case Hall: { const float r[4] = { 1.110f, 0.914f, 1.584f, 0.374f }, c[kCurve] = { -23.04f, -12.41f, -7.88f, -5.70f, -4.11f, -3.68f, -4.17f, -4.99f, -5.73f }; set (r, c, 0.1000f, 8.3f, 2.000f, 1.40f);  break; }
         case Room: { const float r[4] = { 1.003f, 1.055f, 1.068f, 0.694f }, c[kCurve] = { -1.17f, -1.61f, 2.20f, -0.64f, 0.30f, 0.08f, -0.04f, -0.30f, 0.83f }; set (r, c, 0.2700f, 9.2f, 1.980f, 1.20f); v.outGainDb = -0.5f; break; }
-        default: { const float r[4] = { 1.069f, 0.975f, 0.85f, 1.70f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -5.39f, -5.74f, -10.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
+        default: { const float r[4] = { 1.069f, 0.975f, 0.85f, 1.70f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -4.89f, -2.74f, -5.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
     }
     return v;
 }
