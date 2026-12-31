@@ -16,8 +16,8 @@ Voicing voicingFor (int mode)
         case Air: { const float r[4] = { 0.977f, 1.068f, 1.124f, 0.396f }, c[kCurve] = { -3.84f, -4.38f, -3.76f, -4.10f, -3.89f, -3.66f, -3.43f, 0.99f, -18.88f }; set (r, c, 0.1277f, 40.7f, 2.910f, 1.00f);  v.outGainDb = 4.f; break; }
         case Plate: { const float r[4] = { 1.034f, 1.078f, 1.115f, 0.372f }, c[kCurve] = { 1.21f, 3.33f, 1.53f, -2.92f, 0.20f, -0.64f, -1.78f, -4.07f, -10.59f }; set (r, c, 0.0684f, 22.9f, 3.180f, 0.80f);  break; }
         case Chamber: { const float r[4] = { 0.767f, 1.062f, 3.756f, 0.223f }, c[kCurve] = { 0.66f, -3.15f, 7.72f, -3.27f, 0.91f, 1.27f, -1.96f, 0.24f, -19.96f }; set (r, c, 0.0607f, 5.0f, 2.930f, 1.00f);  break; }
-        case Hall: { const float r[4] = { 1.119f, 0.922f, 1.565f, 0.379f }, c[kCurve] = { -23.38f, -13.18f, -7.78f, -5.67f, -4.21f, -3.66f, -4.55f, -5.08f, -6.77f }; set (r, c, 0.1705f, 8.3f, 4.030f, 1.40f);  break; }
-        case Room: { const float r[4] = { 0.939f, 1.064f, 1.191f, 0.670f }, c[kCurve] = { 3.15f, 0.52f, 0.09f, -2.71f, -0.73f, -1.65f, -1.03f, -1.15f, 0.40f }; set (r, c, 0.1756f, 9.2f, 1.980f, 0.70f);  break; }
+        case Hall: { const float r[4] = { 1.110f, 0.914f, 1.584f, 0.374f }, c[kCurve] = { -23.04f, -12.41f, -7.88f, -5.70f, -4.11f, -3.68f, -4.17f, -4.99f, -5.73f }; set (r, c, 0.1000f, 8.3f, 2.000f, 1.40f);  break; }
+        case Room: { const float r[4] = { 1.003f, 1.055f, 1.068f, 0.694f }, c[kCurve] = { -1.17f, -1.61f, 2.20f, -0.64f, 0.30f, 0.08f, -0.04f, -0.30f, 0.83f }; set (r, c, 0.2700f, 9.2f, 1.980f, 1.20f); v.outGainDb = -0.5f; break; }
         default: { const float r[4] = { 1.069f, 0.960f, 0.975f, 0.968f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -5.39f, -5.74f, -10.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
     }
     return v;
@@ -70,6 +70,14 @@ void Reverb::updateDerived()
 {
     dirty = 0;
     float decay = std::max (0.05f, P.decay);
+    if (P.mode == Hall)
+    {   // en Hall el mando va en las mismas unidades que el Time de la referencia (medido: 0.95 -> RT 2.34 s, 2.0 -> 4.03, 2.28 -> 4.31, 9.6 -> 13.63)
+        static const float tx[4] = { 0.95f, 2.0f, 2.28f, 9.6f }, ty[4] = { 2.34f, 4.03f, 4.31f, 13.63f };
+        const float t = P.decay; float rtv;
+        if (t <= tx[0]) rtv = ty[0] * (0.25f + 0.75f * std::max (0.f, t) / tx[0]);
+        else { int k = 0; while (k < 2 && t > tx[k + 1]) ++k; rtv = ty[k] + (ty[k + 1] - ty[k]) * (t - tx[k]) / (tx[k + 1] - tx[k]); }
+        decay = std::max (0.1f, rtv);
+    }
     float size = std::max (0.2f, P.size) * V.sizeScale;
     if (P.mode == Shim) { decay = V.baseDecay * shimSizeRatio (P.size); size = (0.6f + 0.8f * P.size) * V.sizeScale; }
     float fbMul[4] = { 1.f, 1.f, 1.f, 1.f };
