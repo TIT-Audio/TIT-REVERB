@@ -142,7 +142,9 @@ void TitReverbEditor::resized()
     nextBtn.setBounds (top.removeFromRight (34)); top.removeFromRight (4); presetBox.setBounds (top.removeFromRight (230)); top.removeFromRight (4); prevBtn.setBounds (top.removeFromRight (34));
     r.removeFromTop (8);
     auto mb = r.removeFromTop (34); const int w = (mb.getWidth() - 6 * 8) / kNumModes;
-    for (int m = 0; m < kNumModes; ++m) { modeBtn[m].setBounds (mb.removeFromLeft (w)); mb.removeFromLeft (8); }
+    // orden en pantalla: Hall y 80s intercambiados (los indices internos no cambian, asi no se rompen presets ni proyectos)
+    static const int order[kNumModes] = { Hall, Air, Plate, Chamber, M80s, Room, Shim };
+    for (int k = 0; k < kNumModes; ++k) { modeBtn[order[k]].setBounds (mb.removeFromLeft (w)); mb.removeFromLeft (8); }
     r.removeFromTop (10); knobArea = r; wetBtn.setBounds (r.getRight() - 112, r.getBottom() - 34, 104, 26); knobArea.removeFromBottom (0); layoutKnobs();
 }
 

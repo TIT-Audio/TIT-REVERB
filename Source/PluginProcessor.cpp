@@ -40,7 +40,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout TitReverbProcessor::layout()
         p.push_back (std::make_unique<A> (ParameterID { id, 1 }, name, r, def, at));
     };
     StringArray modes; for (int i = 0; i < kNumModes; ++i) modes.add (kModeNames[i]);
-    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", modes, (int) Air));
+    p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "mode", 1 }, "Mode", modes, (int) Hall));
     f ("mix", "Mix", { 0.f, 1.f, 0.001f }, 0.35f, pctText, [] (const String& s) { return jlimit (0.f, 1.f, num (s) / 100.f); });
     f ("predelay", "Pre-delay", { 0.f, 250.f, 0.1f, 0.6f }, 40.f, msText, [] (const String& s) { return num (s); });
     f ("decay", "Decay", { 0.1f, 15.f, 0.01f, 0.45f }, 2.91f, secText, [] (const String& s) { return num (s); });
@@ -75,7 +75,7 @@ TitReverbProcessor::TitReverbProcessor()
 {
     lastKey.fill (-1e9f);
     const auto s = startupPresetName();
-    if (s.isNotEmpty()) loadPreset (s);
+    if (s.isNotEmpty()) loadPreset (s); else applyModeDefaults ((int) Hall);   // sin preset de arranque: empieza en Hall con sus valores
 }
 
 void TitReverbProcessor::setParam (const char* id, float v)

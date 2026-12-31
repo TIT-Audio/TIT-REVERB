@@ -12,24 +12,24 @@ Voicing voicingFor (int mode)
     // valores medidos / ajustados contra las medidas de cada referencia (ver README)
     switch (mode)
     {
-        case M80s: { const float r[4] = { 1.43f, 0.69f, 1.05f, 0.81f }, c[kCurve] = { -12.92f, -5.95f, 1.19f, -2.44f, -1.84f, -0.67f, -3.33f, -0.14f, -5.62f }; set (r, c, 0.1839f, 34.0f, 0.461f, 0.60f);  break; }
-        case Air: { const float r[4] = { 0.95f, 1.07f, 1.07f, 0.38f }, c[kCurve] = { -3.06f, -7.08f, -4.54f, -8.04f, -5.48f, -6.08f, -4.52f, -0.67f, -23.32f }; set (r, c, 0.1745f, 40.7f, 2.910f, 1.00f); v.outGainDb = 4.f;  break; }
-        case Plate: { const float r[4] = { 1.03f, 1.01f, 1.12f, 0.34f }, c[kCurve] = { -2.07f, -4.77f, 3.06f, -6.20f, -1.32f, -3.49f, -2.78f, -5.28f, -16.38f }; set (r, c, 0.0400f, 22.9f, 3.180f, 0.80f);  break; }
-        case Chamber: { const float r[4] = { 0.79f, 1.04f, 2.93f, 0.23f }, c[kCurve] = { 2.19f, -5.23f, 6.38f, -6.99f, -0.78f, -1.21f, -3.26f, -2.07f, -22.98f }; set (r, c, 0.0821f, 5.0f, 2.930f, 1.00f);  break; }
-        case Hall: { const float r[4] = { 1.10f, 0.93f, 1.39f, 0.35f }, c[kCurve] = { -33.98f, -12.02f, -7.20f, -7.52f, -6.15f, -4.86f, -6.39f, -7.18f, -11.62f }; set (r, c, 0.2799f, 8.3f, 4.030f, 1.40f);  break; }
-        case Room: { const float r[4] = { 1.01f, 0.97f, 1.13f, 0.65f }, c[kCurve] = { -3.15f, -6.92f, 1.44f, -5.08f, -1.73f, -3.81f, -2.68f, -2.21f, -5.58f }; set (r, c, 0.2483f, 9.2f, 1.980f, 0.70f);  break; }
-        default: { const float r[4] = { 1.09f, 0.96f, 1.00f, 0.95f }, c[kCurve] = { -7.29f, -5.46f, -9.69f, -8.03f, -5.64f, -7.27f, -7.21f, -7.40f, -12.94f }; set (r, c, 0.5977f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
+        case M80s: { const float r[4] = { 1.853f, 0.579f, 1.227f, 0.775f }, c[kCurve] = { -16.66f, -8.47f, 6.47f, -1.48f, 2.21f, 0.98f, -1.70f, 1.70f, -3.52f }; set (r, c, 0.1434f, 34.0f, 0.461f, 0.60f);  break; }
+        case Air: { const float r[4] = { 0.977f, 1.068f, 1.124f, 0.396f }, c[kCurve] = { -3.84f, -4.38f, -3.76f, -4.10f, -3.89f, -3.66f, -3.43f, 0.99f, -18.88f }; set (r, c, 0.1277f, 40.7f, 2.910f, 1.00f);  v.outGainDb = 4.f; break; }
+        case Plate: { const float r[4] = { 1.034f, 1.078f, 1.115f, 0.372f }, c[kCurve] = { 1.21f, 3.33f, 1.53f, -2.92f, 0.20f, -0.64f, -1.78f, -4.07f, -10.59f }; set (r, c, 0.0684f, 22.9f, 3.180f, 0.80f);  break; }
+        case Chamber: { const float r[4] = { 0.767f, 1.062f, 3.756f, 0.223f }, c[kCurve] = { 0.66f, -3.15f, 7.72f, -3.27f, 0.91f, 1.27f, -1.96f, 0.24f, -19.96f }; set (r, c, 0.0607f, 5.0f, 2.930f, 1.00f);  break; }
+        case Hall: { const float r[4] = { 1.119f, 0.922f, 1.565f, 0.379f }, c[kCurve] = { -23.38f, -13.18f, -7.78f, -5.67f, -4.21f, -3.66f, -4.55f, -5.08f, -6.77f }; set (r, c, 0.1705f, 8.3f, 4.030f, 1.40f);  break; }
+        case Room: { const float r[4] = { 0.939f, 1.064f, 1.191f, 0.670f }, c[kCurve] = { 3.15f, 0.52f, 0.09f, -2.71f, -0.73f, -1.65f, -1.03f, -1.15f, 0.40f }; set (r, c, 0.1756f, 9.2f, 1.980f, 0.70f);  break; }
+        default: { const float r[4] = { 1.069f, 0.960f, 0.975f, 0.968f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -5.39f, -5.74f, -10.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
     }
     return v;
 }
 
-static const float kLineMs[kLines] = { 19.7f, 24.1f, 28.3f, 33.7f, 39.3f, 44.9f, 51.3f, 57.7f };
+static const float kLineMs[kLines] = { 17.3f, 20.9f, 23.7f, 26.9f, 29.9f, 33.1f, 36.7f, 40.3f, 43.9f, 47.9f, 52.1f, 56.3f, 61.1f, 66.1f, 71.3f, 77.3f };
 static const float kApA[4] = { 1.3f, 2.1f, 3.3f, 4.9f }, kApB[4] = { 1.5f, 2.5f, 3.7f, 5.3f };
 static const float kEarlyA[8] = { 2.3f, 5.1f, 8.7f, 12.9f, 17.3f, 23.1f, 29.5f, 36.9f }, kEarlyB[8] = { 3.1f, 6.3f, 10.1f, 15.3f, 20.9f, 26.7f, 33.3f, 41.1f };
 static const float kEarlyG[8] = { 1.f, -0.85f, 0.75f, -0.65f, 0.55f, -0.47f, 0.4f, -0.33f };
 
 // realimentacion del Shim: la ganancia util es muy pequena (el bucle casi no tiene perdidas); se ajusto contra las colas medidas
-static const float kShimMonoRatio = 9.f;
+static const float kShimMonoRatio = 22.f;
 
 // Shim: relacion del tiempo de caida con el mando Size (medido: 0.07 -> 0.34, 0.5 -> 1, 0.71 -> 1.13)
 static float shimSizeRatio (float s)
@@ -85,7 +85,9 @@ void Reverb::updateDerived()
     }
     // modulacion
     const float md = (P.mode == Shim || P.mode == Room) ? P.modDepth : (P.modDepth > 0.f ? P.modDepth : V.modDepth);
-    modSamples = md * 0.004f * (float) fs;
+    // modulacion minima interna (~1 cent) en todos los modos salvo 80s y Shim: reparte los modos de la cola y evita el vibrato metalico
+    const float mdEff = (P.mode == M80s || P.mode == Shim) ? md : std::max (md, 0.06f);
+    modSamples = mdEff * 0.004f * (float) fs;
     lfoInc = 6.2831853f * P.modRate / (float) fs;
     // curva de color + cortes
     for (int c = 0; c < 2; ++c)
@@ -126,7 +128,7 @@ void Reverb::process (float& l, float& r)
     const float ag = 0.62f * P.diffusion;
     float ia = xl, ib = xr;
     for (int i = 0; i < 4; ++i) { ia = apA[i].process (ia, ag); ib = apB[i].process (ib, ag); }
-    const float inGain = 0.45f;
+    const float inGain = 0.318f;
 
     // lectura de las lineas (con modulacion)
     float y[kLines], sum = 0.f;
@@ -147,10 +149,11 @@ void Reverb::process (float& l, float& r)
     }
 
     // salida estereo: dos filas ortogonales de Hadamard
-    static const float ra[kLines] = { 1, -1, 1, -1, 1, -1, 1, -1 }, rb[kLines] = { 1, 1, -1, -1, 1, 1, -1, -1 };
+    static float ra[kLines], rb[kLines]; static bool rowsInit = false;
+    if (! rowsInit) { for (int i = 0; i < kLines; ++i) { ra[i] = (i & 1) ? -1.f : 1.f; rb[i] = (i & 2) ? -1.f : 1.f; } rowsInit = true; }
     float oa = 0.f, ob = 0.f;
     for (int i = 0; i < kLines; ++i) { oa += ra[i] * y[i]; ob += rb[i] * y[i]; }
-    const float sc = 0.5f;
+    const float sc = 0.3536f;
     float wl = oa * sc, wr = (ob * V.width + oa * (1.f - V.width)) * sc;
     if (P.mode == Shim && ! P.stereoShim) { const float c = 0.21f; wr = c * wl + std::sqrt (1.f - c * c) * wr; }   // Shim mono: canales mas parecidos
 
@@ -162,9 +165,10 @@ void Reverb::process (float& l, float& r)
         if (P.stereoShim) { a = psL.process (wl, ratio); b = psR.process (wr, ratio); }
         else { a = b = psL.process (0.5f * (wl + wr), ratio); }
         const float fq = std::min (0.95f, std::max (0.f, P.feedback));
-        static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.0068f, 0.0090f, 0.0092f, 0.0093f };
+        static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.00544f, 0.00648f, 0.00626f, 0.00632f };
         int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
-        const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : kShimMonoRatio);
+        const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : kShimMonoRatio)
+                          * std::min (1.f, std::max (0.15f, std::fabs (P.shift) / 4.f));   // con poco desplazamiento el bucle es coherente: se baja para que no se dispare
         auto clip = [] (float v) { return v > 2.f ? 2.f : v < -2.f ? -2.f : v; };
         fbSig[0] = clip (a * fb); fbSig[1] = clip (b * fb);
     }

@@ -11,7 +11,7 @@
 
 namespace titrev
 {
-constexpr int kLines = 8, kCurve = 9;
+constexpr int kLines = 16, kCurve = 9;
 enum Mode { M80s = 0, Air, Plate, Chamber, Hall, Room, Shim, kNumModes };
 static const char* const kModeNames[kNumModes] = { "80s", "Air", "Plate", "Chamber", "Hall", "Room", "Shim" };
 static const float kCurveHz[kCurve] = { 63.f, 125.f, 250.f, 500.f, 1000.f, 2000.f, 4000.f, 8000.f, 12000.f };
