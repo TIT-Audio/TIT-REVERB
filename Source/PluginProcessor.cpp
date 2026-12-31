@@ -9,7 +9,7 @@ const std::vector<ParamLabel>& controlsForMode (int mode)
         /* 80s     */ { { "mix", "MIX" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "gate", "GATE" }, { "attack", "ATTACK" }, { "modDepth", "CHORUS" }, { "width", "WIDTH" }, { "lowCut", "LOW CUT" }, { "highCut", "HIGH CUT" } },
         /* Air     */ { { "mix", "MIX" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "bass", "LOW DECAY" }, { "damp", "HIGH DAMP" } },
         /* Plate   */ { { "mix", "MIX" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "tBass", "BASS" }, { "tTreble", "TREBLE" }, { "lowCut", "LOW CUT" } },
-        /* Chamber */ { { "mix", "MIX" }, { "chamber", "CHAMBER" }, { "mic", "MIC" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "lowCut", "FILTER" }, { "tBass", "BASS" }, { "tMid", "MID" }, { "tTreble", "TREBLE" } },
+        /* Chamber */ { { "mix", "MIX" }, { "chamber", "CHAMBER" }, { "mic", "MIC" }, { "position", "POSITION" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "lowCut", "FILTER" }, { "tBass", "BASS" }, { "tMid", "MID" }, { "tTreble", "TREBLE" } },
         /* Hall    */ { { "mix", "MIX" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "shape", "SHAPE" }, { "damp", "DAMPING" }, { "lowCut", "LOW CUT" } },
         /* Room    */ { { "mix", "MIX" }, { "predelay", "PRE-DELAY" }, { "decay", "DECAY" }, { "size", "SIZE" }, { "diffusion", "DIFFUSION" }, { "lowCut", "LOW CUT" }, { "highCut", "HIGH CUT" }, { "modDepth", "MOD" } },
         /* Shim    */ { { "mix", "MIX" }, { "shift", "SHIFT" }, { "feedback", "FEEDBACK" }, { "diffusion", "DIFFUSION" }, { "shimSize", "SIZE" }, { "lowCut", "LOW CUT" }, { "highCut", "HIGH CUT" }, { "modRate", "MOD RATE" }, { "modDepth", "MOD DEPTH" }, { "shimStereo", "MODE" } } };
@@ -62,6 +62,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout TitReverbProcessor::layout()
     f ("tBass", "Bass", { -10.f, 10.f, 0.1f }, 0.f, dbText, [] (const String& s) { return num (s); });
     f ("tMid", "Mid", { -10.f, 10.f, 0.1f }, 0.f, dbText, [] (const String& s) { return num (s); });
     f ("tTreble", "Treble", { -10.f, 10.f, 0.1f }, 0.f, dbText, [] (const String& s) { return num (s); });
+    f ("position", "Position", { 0.f, 1.f, 0.001f }, 1.f, [] (float v, int) { return v < 0.005f ? String ("MIN") : v > 0.995f ? String ("MAX") : String ((int) std::round (v * 100.f)) + " %"; },
+       [] (const String& s) { return s.containsIgnoreCase ("min") ? 0.f : s.containsIgnoreCase ("max") ? 1.f : jlimit (0.f, 1.f, num (s) / 100.f); });
     p.push_back (std::make_unique<AudioParameterBool> (ParameterID { "wetOnly", 1 }, "Wet only", false));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "shimStereo", 1 }, "Shim mode", StringArray { "Mono", "Stereo" }, 0));
     p.push_back (std::make_unique<AudioParameterChoice> (ParameterID { "chamber", 1 }, "Chamber", StringArray { "2", "4", "6", "7" }, 1));
@@ -91,7 +93,7 @@ void TitReverbProcessor::applyModeDefaults (int mode)
     setParam ("diffusion", mode == Shim ? 0.91f : v.baseDiffusion); setParam ("modDepth", mode == Shim ? 0.3f : 0.f); setParam ("modRate", mode == Shim ? 0.59f : 0.5f);
     setParam ("lowCut", 20.f); setParam ("highCut", mode == Shim || mode == Room ? 8000.f : 20000.f);
     setParam ("gate", 0.f); setParam ("attack", 0.f); setParam ("width", 1.f); setParam ("shape", 1.f); setParam ("feedback", 0.f); setParam ("shift", 12.f);
-    setParam ("tBass", 0.f); setParam ("tMid", 0.f); setParam ("tTreble", 0.f); setParam ("shimStereo", 0.f); setParam ("chamber", 1.f); setParam ("mic", 2.f);
+    setParam ("tBass", 0.f); setParam ("tMid", 0.f); setParam ("tTreble", 0.f); setParam ("shimStereo", 0.f); setParam ("chamber", 1.f); setParam ("mic", 2.f); setParam ("position", 1.f);
 }
 
 titrev::Params TitReverbProcessor::currentParams() const
@@ -108,6 +110,15 @@ titrev::Params TitReverbProcessor::currentParams() const
         p.decay *= cm[juce::jlimit (0, 3, (int) g ("chamber"))];
         const float t = tilt[juce::jlimit (0, 3, (int) g ("mic"))];
         for (int k = 0; k < kCurve; ++k) p.curveDb[k] += k < 3 ? t * (k == 2 ? 0.6f : 1.f) : (k > 5 ? -t * 0.5f : 0.f);
+        {   // POSITION (deslizador minimum..maximum): medido en 5 posiciones. Hacia MIN: mas sonido directo y primeras reflexiones (+10,7 dB), inicio ~7 ms antes, mas graves (+8 dB a 125 Hz), algo mas de agudos y cola ~0,2 s mas corta
+            const float d = 1.f - juce::jlimit (0.f, 1.f, g ("position"));
+            static const float pc[kCurve] = { 2.6f, 7.9f, 1.7f, 0.6f, 0.9f, 2.8f, 1.4f, 1.7f, 3.1f };
+            const float cd = std::pow (d, 2.1f);
+            for (int k = 0; k < kCurve; ++k) p.curveDb[k] += pc[k] * cd;
+            p.earlyMul *= std::pow (10.f, 10.7f * std::pow (d, 2.2f) / 20.f);
+            p.predelayMs = std::max (0.f, p.predelayMs - 7.f * d);
+            p.decay *= 1.f - 0.05f * d * d * d * d;
+        }
     }
     const float tb = g ("tBass"), tm = g ("tMid"), tt = g ("tTreble");
     static const float wb[kCurve] = { 1, 1, 0.6f, 0, 0, 0, 0, 0, 0 }, wm[kCurve] = { 0, 0, 0, 0.7f, 1, 0.7f, 0, 0, 0 }, wt[kCurve] = { 0, 0, 0, 0, 0, 0, 0.6f, 1, 1 };

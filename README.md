@@ -7,7 +7,7 @@ Free reverb plugin by TIT Audio (VST3 for Windows, Linux and macOS, AU for macOS
 | **80s** | Gated reverb: decay, pre-delay, gate, attack, chorus, width |
 | **Air** | Clean electronic plate-style reverb: long, smooth, dark top end |
 | **Plate** | Classic plate: bass / treble, low cut, pre-delay |
-| **Chamber** | Echo chamber: chamber 2 / 4 / 6 / 7, mic 1–4, filter, bass / mid / treble |
+| **Chamber** | Echo chamber: chamber 2 / 4 / 6 / 7, mic 1–4, position (min–max), filter, bass / mid / treble |
 | **Hall** | Large hall: decay, shape, damping, pre-delay |
 | **Room** | Room: decay, size, diffusion, low / high cut, modulation |
 | **Shim** | Shimmer: pitch-shifted feedback (shift, feedback), Mono or Stereo |
