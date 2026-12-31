@@ -135,7 +135,7 @@ private:
     float g[kLines][4] {};
     float lfoPh[kLines] {}; float lfoInc = 0.f, modSamples = 0.f;
     float fbSig[2] {};
-    PitchShifter psL, psR;
+    PitchShifter psL, psR; DelayLine fbDelL, fbDelR;
     Biquad curve[2][kCurve], hp[2], lp[2], fbLp[2][2], fbHp[2][2];
     float sizeSm = 1.f;
     // puerta 80s

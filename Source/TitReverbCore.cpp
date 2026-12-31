@@ -47,7 +47,7 @@ void Reverb::prepare (double sampleRate)
     preL.init (maxPre); preR.init (maxPre);
     for (int i = 0; i < 4; ++i) { apA[i].init ((int) (kApA[i] * 0.001 * fs)); apB[i].init ((int) (kApB[i] * 0.001 * fs)); }
     for (int i = 0; i < kLines; ++i) line[i].init ((int) (kLineMs[i] * 0.001 * fs * 4.0 * 2.0) + (int) (0.02 * fs));
-    psL.init (fs); psR.init (fs);
+    psL.init (fs); psR.init (fs); fbDelL.init ((int) (0.8 * fs)); fbDelR.init ((int) (0.8 * fs));
     const double c = 2.0 * 3.14159265358979 / fs;
     aLo = (float) (1.0 - std::exp (-c * 300.0)); aMid = (float) (1.0 - std::exp (-c * 1200.0)); aHi = (float) (1.0 - std::exp (-c * 4000.0));
     reset(); dirty = 1;
@@ -59,7 +59,7 @@ void Reverb::reset()
     for (auto& a : apA) a.d.clear();
     for (auto& a : apB) a.d.clear();
     for (int i = 0; i < kLines; ++i) { line[i].clear(); f1[i] = f2[i] = f3[i] = OnePole(); lfoPh[i] = (float) i * 0.7853981f; }
-    psL.clear(); psR.clear(); fbSig[0] = fbSig[1] = 0.f; for (auto& c : fbLp) for (auto& q : c) q.z1 = q.z2 = 0.f; for (auto& c : fbHp) for (auto& q : c) q.z1 = q.z2 = 0.f;
+    psL.clear(); psR.clear(); fbDelL.clear(); fbDelR.clear(); fbSig[0] = fbSig[1] = 0.f; for (auto& c : fbLp) for (auto& q : c) q.z1 = q.z2 = 0.f; for (auto& c : fbHp) for (auto& q : c) q.z1 = q.z2 = 0.f;
     for (int c = 0; c < 2; ++c) { for (auto& b : curve[c]) b.reset(); hp[c].reset(); lp[c].reset(); }
     gateOpen = false; gateTime = 0.f; gateGain = 0.f; attackGain = 0.f; envIn = 0.f; preSamples = -1.f;
 }
@@ -87,7 +87,7 @@ void Reverb::updateDerived()
         static const float tab[4][5] = { { 1.f, 1.15f, 1.55f, 1.45f, 1.45f }, { 1.f, 1.21f, 1.54f, 1.75f, 1.75f }, { 1.f, 1.20f, 1.44f, 1.88f, 1.88f }, { 1.f, 1.15f, 1.32f, 1.82f, 1.82f } };
         const float fq = std::min (0.95f, std::max (0.f, P.feedback)); int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
         const float u = (fq - xs[k]) / (xs[k + 1] - xs[k]);
-        const float wsh = std::pow (std::min (1.f, std::fabs (P.shift) / 12.f), 1.3f) * (P.stereoShim ? 1.f : 0.5f);   // el alargamiento medido es con +12; con menos desplazamiento y en mono es menor
+        const float wsh = std::pow (std::min (1.f, std::fabs (P.shift) / 12.f), 1.3f) * (P.stereoShim ? 1.f : 0.35f);   // el alargamiento medido es con +12; con menos desplazamiento y en mono es menor
         for (int b = 0; b < 4; ++b) fbMul[b] = 1.f + (tab[b][k] + (tab[b][k + 1] - tab[b][k]) * u - 1.f) * wsh;
     }
     const float bandMul[4] = { P.bass, 1.f, std::sqrt (std::max (0.05f, P.damp)), std::max (0.05f, P.damp) };
@@ -104,7 +104,7 @@ void Reverb::updateDerived()
     // modulacion
     const float md = (P.mode == Shim || P.mode == Room) ? P.modDepth : (P.modDepth > 0.f ? P.modDepth : V.modDepth);
     // modulacion minima interna (~1 cent) en todos los modos salvo 80s y Shim: reparte los modos de la cola y evita el vibrato metalico
-    const float mdEff = (P.mode == M80s || P.mode == Shim) ? md : std::max (md, 0.06f);
+    const float mdEff = P.mode == Shim ? md * 0.25f : (P.mode == M80s ? md : std::max (md, 0.06f));   // Shim: el mando Mod Depth del original es mucho mas sutil (medido con un tono de 1 kHz)
     modSamples = mdEff * 0.004f * (float) fs;
     lfoInc = 6.2831853f * P.modRate / (float) fs;
     // curva de color + cortes
@@ -186,10 +186,11 @@ void Reverb::process (float& l, float& r)
         else { a = b = psL.process (0.5f * (wl + wr), ratio); }
         const float fq = std::min (0.95f, std::max (0.f, P.feedback));
         static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.022f, 0.080f, 0.092f, 0.098f };
-        const float mr = 2.5f;   // en mono el original realimenta mas fuerte que en estereo (medido)
+        const float mr = 3.f;   // en mono el original realimenta mas fuerte que en estereo (medido)
         int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
         const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : mr)
-                          * std::min (1.f, std::max (0.15f, std::fabs (P.shift) / 4.f));
+                          * std::min (1.f, std::max (0.25f, std::pow (std::fabs (P.shift) / 12.f, 1.5f)));
+        { const float latMs = 250.f; /* retardo del bucle: el shimmer del original tarda en aparecer (medido) */ fbDelL.push (a); fbDelR.push (b); const float d = std::max (1.f, latMs * 0.001f * (float) fs); a = fbDelL.tapF (d); b = fbDelR.tapF (d); }
         a = fbHp[0][1].process (fbHp[0][0].process (fbLp[0][1].process (fbLp[0][0].process (a)))); b = fbHp[1][1].process (fbHp[1][0].process (fbLp[1][1].process (fbLp[1][0].process (b))));
         auto clip = [] (float v) { return v > 2.f ? 2.f : v < -2.f ? -2.f : v; };
         fbSig[0] = clip (a * fb); fbSig[1] = clip (b * fb);
