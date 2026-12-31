@@ -1,0 +1,190 @@
+#include <cstdlib>
+#include "TitReverbCore.h"
+
+namespace titrev
+{
+Voicing voicingFor (int mode)
+{
+    Voicing v {};
+    v.width = 1.f; v.sizeScale = 1.f; v.baseDiffusion = 1.f; v.modDepth = 0.f; v.modRate = 0.5f; v.earlyLevel = 0.f; v.earlyScale = 1.f; v.outGainDb = 0.f;
+    auto set = [&v] (const float* rtb, const float* curve, float early, float pre, float decay, float ss)
+    { std::memcpy (v.rtBand, rtb, sizeof v.rtBand); std::memcpy (v.curveDb, curve, sizeof v.curveDb); v.earlyLevel = early; v.basePredelay = pre; v.baseDecay = decay; v.sizeScale = ss; };
+    // valores medidos / ajustados contra las medidas de cada referencia (ver README)
+    switch (mode)
+    {
+        case M80s: { const float r[4] = { 1.43f, 0.69f, 1.05f, 0.81f }, c[kCurve] = { -12.92f, -5.95f, 1.19f, -2.44f, -1.84f, -0.67f, -3.33f, -0.14f, -5.62f }; set (r, c, 0.1839f, 34.0f, 0.461f, 0.60f);  break; }
+        case Air: { const float r[4] = { 0.95f, 1.07f, 1.07f, 0.38f }, c[kCurve] = { -3.06f, -7.08f, -4.54f, -8.04f, -5.48f, -6.08f, -4.52f, -0.67f, -23.32f }; set (r, c, 0.1745f, 40.7f, 2.910f, 1.00f); v.outGainDb = 4.f;  break; }
+        case Plate: { const float r[4] = { 1.03f, 1.01f, 1.12f, 0.34f }, c[kCurve] = { -2.07f, -4.77f, 3.06f, -6.20f, -1.32f, -3.49f, -2.78f, -5.28f, -16.38f }; set (r, c, 0.0400f, 22.9f, 3.180f, 0.80f);  break; }
+        case Chamber: { const float r[4] = { 0.79f, 1.04f, 2.93f, 0.23f }, c[kCurve] = { 2.19f, -5.23f, 6.38f, -6.99f, -0.78f, -1.21f, -3.26f, -2.07f, -22.98f }; set (r, c, 0.0821f, 5.0f, 2.930f, 1.00f);  break; }
+        case Hall: { const float r[4] = { 1.10f, 0.93f, 1.39f, 0.35f }, c[kCurve] = { -33.98f, -12.02f, -7.20f, -7.52f, -6.15f, -4.86f, -6.39f, -7.18f, -11.62f }; set (r, c, 0.2799f, 8.3f, 4.030f, 1.40f);  break; }
+        case Room: { const float r[4] = { 1.01f, 0.97f, 1.13f, 0.65f }, c[kCurve] = { -3.15f, -6.92f, 1.44f, -5.08f, -1.73f, -3.81f, -2.68f, -2.21f, -5.58f }; set (r, c, 0.2483f, 9.2f, 1.980f, 0.70f);  break; }
+        default: { const float r[4] = { 1.09f, 0.96f, 1.00f, 0.95f }, c[kCurve] = { -7.29f, -5.46f, -9.69f, -8.03f, -5.64f, -7.27f, -7.21f, -7.40f, -12.94f }; set (r, c, 0.5977f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
+    }
+    return v;
+}
+
+static const float kLineMs[kLines] = { 19.7f, 24.1f, 28.3f, 33.7f, 39.3f, 44.9f, 51.3f, 57.7f };
+static const float kApA[4] = { 1.3f, 2.1f, 3.3f, 4.9f }, kApB[4] = { 1.5f, 2.5f, 3.7f, 5.3f };
+static const float kEarlyA[8] = { 2.3f, 5.1f, 8.7f, 12.9f, 17.3f, 23.1f, 29.5f, 36.9f }, kEarlyB[8] = { 3.1f, 6.3f, 10.1f, 15.3f, 20.9f, 26.7f, 33.3f, 41.1f };
+static const float kEarlyG[8] = { 1.f, -0.85f, 0.75f, -0.65f, 0.55f, -0.47f, 0.4f, -0.33f };
+
+// realimentacion del Shim: la ganancia util es muy pequena (el bucle casi no tiene perdidas); se ajusto contra las colas medidas
+static const float kShimMonoRatio = 9.f;
+
+// Shim: relacion del tiempo de caida con el mando Size (medido: 0.07 -> 0.34, 0.5 -> 1, 0.71 -> 1.13)
+static float shimSizeRatio (float s)
+{
+    static const float x[5] = { 0.f, 0.07f, 0.5f, 0.71f, 1.f }, y[5] = { 0.2f, 0.336f, 1.f, 1.127f, 1.3f };
+    s = std::min (1.f, std::max (0.f, s));
+    for (int i = 0; i < 4; ++i) if (s <= x[i + 1]) return y[i] + (y[i + 1] - y[i]) * (s - x[i]) / (x[i + 1] - x[i]);
+    return y[4];
+}
+
+void Reverb::prepare (double sampleRate)
+{
+    fs = sampleRate;
+    const int maxPre = (int) (0.6 * fs);
+    preL.init (maxPre); preR.init (maxPre);
+    for (int i = 0; i < 4; ++i) { apA[i].init ((int) (kApA[i] * 0.001 * fs)); apB[i].init ((int) (kApB[i] * 0.001 * fs)); }
+    for (int i = 0; i < kLines; ++i) line[i].init ((int) (kLineMs[i] * 0.001 * fs * 4.0 * 2.0) + (int) (0.02 * fs));
+    psL.init (fs); psR.init (fs);
+    const double c = 2.0 * 3.14159265358979 / fs;
+    aLo = (float) (1.0 - std::exp (-c * 300.0)); aMid = (float) (1.0 - std::exp (-c * 1200.0)); aHi = (float) (1.0 - std::exp (-c * 4000.0));
+    reset(); dirty = 1;
+}
+
+void Reverb::reset()
+{
+    preL.clear(); preR.clear();
+    for (auto& a : apA) a.d.clear();
+    for (auto& a : apB) a.d.clear();
+    for (int i = 0; i < kLines; ++i) { line[i].clear(); f1[i] = f2[i] = f3[i] = OnePole(); lfoPh[i] = (float) i * 0.7853981f; }
+    psL.clear(); psR.clear(); fbSig[0] = fbSig[1] = 0.f;
+    for (int c = 0; c < 2; ++c) { for (auto& b : curve[c]) b.reset(); hp[c].reset(); lp[c].reset(); }
+    gateOpen = false; gateTime = 0.f; gateGain = 0.f; attackGain = 0.f; envIn = 0.f; preSamples = -1.f;
+}
+
+void Reverb::setParams (const Params& p) { P = p; V = voicingFor (p.mode); dirty = 1; }
+
+void Reverb::updateDerived()
+{
+    dirty = 0;
+    float decay = std::max (0.05f, P.decay);
+    float size = std::max (0.2f, P.size) * V.sizeScale;
+    if (P.mode == Shim) { decay = V.baseDecay * shimSizeRatio (P.size); size = (0.6f + 0.8f * P.size) * V.sizeScale; }
+    const float bandMul[4] = { P.bass, 1.f, std::sqrt (std::max (0.05f, P.damp)), std::max (0.05f, P.damp) };
+    for (int i = 0; i < kLines; ++i)
+    {
+        curLen[i] = std::floor (kLineMs[i] * 0.001f * (float) fs * size + 0.5f);   // longitud entera: sin interpolacion no se apagan los agudos
+        const float d = curLen[i] / (float) fs;
+        for (int k = 0; k < 4; ++k)
+        {
+            const float rt = std::max (0.02f, decay * V.rtBand[k] * bandMul[k]);
+            g[i][k] = std::pow (10.f, -3.f * d / rt);
+        }
+    }
+    // modulacion
+    const float md = (P.mode == Shim || P.mode == Room) ? P.modDepth : (P.modDepth > 0.f ? P.modDepth : V.modDepth);
+    modSamples = md * 0.004f * (float) fs;
+    lfoInc = 6.2831853f * P.modRate / (float) fs;
+    // curva de color + cortes
+    for (int c = 0; c < 2; ++c)
+    {
+        for (int k = 0; k < kCurve; ++k) curve[c][k].peaking (fs, kCurveHz[k], 1.1, V.curveDb[k] + P.curveDb[k]);
+        hp[c].highpass (fs, std::min (std::max (P.lowCutHz, 10.f), 2000.f));
+        lp[c].lowpass (fs, std::min (std::max (P.highCutHz, 500.f), 0.45f * (float) fs));
+    }
+    wetGain = dbToLin (V.outGainDb);
+}
+
+void Reverb::process (float& l, float& r)
+{
+    if (dirty) updateDerived();
+    const float dry0 = l, dry1 = r;
+    // predelay (con suavizado para que no haya saltos al moverlo)
+    const float target = P.predelayMs * 0.001f * (float) fs;
+    if (preSamples < 0.f) preSamples = target; else preSamples += 0.002f * (target - preSamples);
+    preL.push (l); preR.push (r);
+    float xl = preSamples < 1.f ? l : preL.tapF (preSamples - 1.f), xr = preSamples < 1.f ? r : preR.tapF (preSamples - 1.f);
+
+    // puerta del modo 80s: se dispara con la entrada ya retrasada
+    float gateMul = 1.f;
+    if (P.mode == M80s)
+    {
+        const float lvl = std::max (std::fabs (xl), std::fabs (xr));
+        const float cutMs = 0.86f * std::max (0.05f, P.decay) * 1000.f;                 // corte propio de la cola, medido (~0.86 x TIME)
+        const float gms = P.gateMs > 0.f ? std::min (P.gateMs, cutMs) : cutMs;
+        if (lvl > 0.003f) { if (! gateOpen) { gateOpen = true; attackGain = 0.f; } gateTime = 0.f; }
+        if (gateOpen) { gateTime += 1000.f / (float) fs; if (gateTime > gms) gateOpen = false; }
+        const float step = 1.f / (0.002f * (float) fs);
+        gateGain += gateOpen ? step : -step; gateGain = std::min (1.f, std::max (0.f, gateGain));
+        if (gateOpen && P.attackMs > 0.5f) attackGain = std::min (1.f, attackGain + 1000.f / ((float) fs * P.attackMs)); else if (gateOpen) attackGain = 1.f;
+        gateMul = gateGain * (P.attackMs > 0.5f ? attackGain : 1.f);
+    }
+
+    // difusion de entrada
+    const float ag = 0.62f * P.diffusion;
+    float ia = xl, ib = xr;
+    for (int i = 0; i < 4; ++i) { ia = apA[i].process (ia, ag); ib = apB[i].process (ib, ag); }
+    const float inGain = 0.45f;
+
+    // lectura de las lineas (con modulacion)
+    float y[kLines], sum = 0.f;
+    for (int i = 0; i < kLines; ++i)
+    {
+        lfoPh[i] += lfoInc * (1.f + 0.07f * (float) i); if (lfoPh[i] > 6.2831853f) lfoPh[i] -= 6.2831853f;
+        const float dl = std::max (2.f, curLen[i] + modSamples * std::sin (lfoPh[i]));
+        const float x = line[i].tapF (dl - 1.f);
+        const float lo = f1[i].lp (x, aLo), m1 = f2[i].lp (x, aMid), m2 = f3[i].lp (x, aHi);
+        y[i] = g[i][0] * lo + g[i][1] * (m1 - lo) + g[i][2] * (m2 - m1) + g[i][3] * (x - m2);
+        sum += y[i];
+    }
+    const float s2 = sum * (2.f / (float) kLines);
+    for (int i = 0; i < kLines; ++i)
+    {
+        const float in = (i & 1 ? ib : ia) * inGain + (i & 1 ? fbSig[1] : fbSig[0]);
+        line[i].push (y[i] - s2 + in);
+    }
+
+    // salida estereo: dos filas ortogonales de Hadamard
+    static const float ra[kLines] = { 1, -1, 1, -1, 1, -1, 1, -1 }, rb[kLines] = { 1, 1, -1, -1, 1, 1, -1, -1 };
+    float oa = 0.f, ob = 0.f;
+    for (int i = 0; i < kLines; ++i) { oa += ra[i] * y[i]; ob += rb[i] * y[i]; }
+    const float sc = 0.5f;
+    float wl = oa * sc, wr = (ob * V.width + oa * (1.f - V.width)) * sc;
+    if (P.mode == Shim && ! P.stereoShim) { const float c = 0.21f; wr = c * wl + std::sqrt (1.f - c * c) * wr; }   // Shim mono: canales mas parecidos
+
+    // realimentacion con cambio de tono (Shim)
+    if (P.mode == Shim)
+    {
+        const float ratio = std::pow (2.f, P.shift / 12.f);
+        float a, b;
+        if (P.stereoShim) { a = psL.process (wl, ratio); b = psR.process (wr, ratio); }
+        else { a = b = psL.process (0.5f * (wl + wr), ratio); }
+        const float fq = std::min (0.95f, std::max (0.f, P.feedback));
+        static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.0068f, 0.0090f, 0.0092f, 0.0093f };
+        int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
+        const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : kShimMonoRatio);
+        auto clip = [] (float v) { return v > 2.f ? 2.f : v < -2.f ? -2.f : v; };
+        fbSig[0] = clip (a * fb); fbSig[1] = clip (b * fb);
+    }
+
+    if (V.earlyLevel > 0.f)
+    {   // primeras reflexiones: dan el comienzo rapido de la respuesta (ataque) antes de que llegue la cola
+        float ea = 0.f, eb = 0.f; const float es = std::max (0.3f, P.size) * V.earlyScale;
+        for (int t = 0; t < 8; ++t)
+        {
+            ea += kEarlyG[t] * preL.tapF (std::max (0.f, preSamples + kEarlyA[t] * es * 0.001f * (float) fs - 1.f));
+            eb += kEarlyG[t] * preR.tapF (std::max (0.f, preSamples + kEarlyB[t] * es * 0.001f * (float) fs - 1.f));
+        }
+        wl += ea * V.earlyLevel * P.earlyMul; wr += eb * V.earlyLevel * P.earlyMul;
+    }
+    if (P.width != 1.f) { const float m = 0.5f * (wl + wr), sd = 0.5f * (wl - wr) * P.width; wl = m + sd; wr = m - sd; }
+    wl *= gateMul * wetGain; wr *= gateMul * wetGain;
+    for (int k = 0; k < kCurve; ++k) { if (std::fabs (V.curveDb[k] + P.curveDb[k]) > 0.02f) { wl = curve[0][k].process (wl); wr = curve[1][k].process (wr); } }
+    if (P.lowCutHz > 21.f) { wl = hp[0].process (wl); wr = hp[1].process (wr); }
+    if (P.highCutHz < 19500.f) { wl = lp[0].process (wl); wr = lp[1].process (wr); }
+    l = dry0 * (1.f - P.mix) + wl * P.mix;
+    r = dry1 * (1.f - P.mix) + wr * P.mix;
+}
+}
