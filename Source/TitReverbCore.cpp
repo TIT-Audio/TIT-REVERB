@@ -18,7 +18,7 @@ Voicing voicingFor (int mode)
         case Chamber: { const float r[4] = { 0.767f, 1.062f, 3.756f, 0.223f }, c[kCurve] = { 0.66f, -3.15f, 7.72f, -3.27f, 0.91f, 1.27f, -1.96f, 0.24f, -19.96f }; set (r, c, 0.0607f, 5.0f, 2.930f, 1.00f);  break; }
         case Hall: { const float r[4] = { 1.110f, 0.914f, 1.584f, 0.374f }, c[kCurve] = { -23.04f, -12.41f, -7.88f, -5.70f, -4.11f, -3.68f, -4.17f, -4.99f, -5.73f }; set (r, c, 0.1000f, 8.3f, 2.000f, 1.40f);  break; }
         case Room: { const float r[4] = { 1.003f, 1.055f, 1.068f, 0.694f }, c[kCurve] = { -1.17f, -1.61f, 2.20f, -0.64f, 0.30f, 0.08f, -0.04f, -0.30f, 0.83f }; set (r, c, 0.2700f, 9.2f, 1.980f, 1.20f); v.outGainDb = -0.5f; break; }
-        default: { const float r[4] = { 1.069f, 0.960f, 0.975f, 0.968f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -5.39f, -5.74f, -10.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
+        default: { const float r[4] = { 1.069f, 0.975f, 0.85f, 1.70f }, c[kCurve] = { -7.18f, -4.61f, -8.27f, -5.13f, -4.34f, -5.65f, -5.39f, -5.74f, -10.71f }; set (r, c, 0.4976f, 0.0f, 7.950f, 1.00f); v.modDepth = 0.3f; v.modRate = 0.59f; break; }
     }
     return v;
 }
@@ -87,8 +87,9 @@ void Reverb::updateDerived()
         static const float tab[4][5] = { { 1.f, 1.15f, 1.55f, 1.45f, 1.45f }, { 1.f, 1.21f, 1.54f, 1.75f, 1.75f }, { 1.f, 1.20f, 1.44f, 1.88f, 1.88f }, { 1.f, 1.15f, 1.32f, 1.82f, 1.82f } };
         const float fq = std::min (0.95f, std::max (0.f, P.feedback)); int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
         const float u = (fq - xs[k]) / (xs[k + 1] - xs[k]);
-        const float wsh = std::pow (std::min (1.f, std::fabs (P.shift) / 12.f), 1.3f) * (P.stereoShim ? 1.f : 0.35f);   // el alargamiento medido es con +12; con menos desplazamiento y en mono es menor
-        for (int b = 0; b < 4; ++b) fbMul[b] = 1.f + (tab[b][k] + (tab[b][k + 1] - tab[b][k]) * u - 1.f) * wsh;
+        const float wsh = std::max (0.6f, std::pow (std::min (1.f, std::fabs (P.shift) / 12.f), 0.25f));   // el alargamiento medido es con +12; con menos desplazamiento y en mono es menor
+        static const float monoW[4] = { 0.65f, 0.55f, 0.20f, 0.20f };   // en mono el alargamiento medido es menor y sobre todo en graves
+        for (int b = 0; b < 4; ++b) fbMul[b] = 1.f + (tab[b][k] + (tab[b][k + 1] - tab[b][k]) * u - 1.f) * wsh * (P.stereoShim ? 1.f : monoW[b]);
     }
     const float bandMul[4] = { P.bass, 1.f, std::sqrt (std::max (0.05f, P.damp)), std::max (0.05f, P.damp) };
     for (int i = 0; i < kLines; ++i)
@@ -104,7 +105,7 @@ void Reverb::updateDerived()
     // modulacion
     const float md = (P.mode == Shim || P.mode == Room) ? P.modDepth : (P.modDepth > 0.f ? P.modDepth : V.modDepth);
     // modulacion minima interna (~1 cent) en todos los modos salvo 80s y Shim: reparte los modos de la cola y evita el vibrato metalico
-    const float mdEff = P.mode == Shim ? md * 0.25f : (P.mode == M80s ? md : std::max (md, 0.06f));   // Shim: el mando Mod Depth del original es mucho mas sutil (medido con un tono de 1 kHz)
+    const float mdEff = P.mode == Shim ? 0.25f * md * (0.7f + md) * std::pow (std::max (0.02f, P.modRate) / 0.59f, 0.28f) : (P.mode == M80s ? md : std::max (md, 0.06f));   // Shim: el mando Mod Depth del original es mucho mas sutil (medido con un tono de 1 kHz)
     modSamples = mdEff * 0.004f * (float) fs;
     lfoInc = 6.2831853f * P.modRate / (float) fs;
     // curva de color + cortes
@@ -186,7 +187,7 @@ void Reverb::process (float& l, float& r)
         else { a = b = psL.process (0.5f * (wl + wr), ratio); }
         const float fq = std::min (0.95f, std::max (0.f, P.feedback));
         static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.022f, 0.080f, 0.092f, 0.098f };
-        const float mr = 3.f;   // en mono el original realimenta mas fuerte que en estereo (medido)
+        const float mr = 1.5f;   // en mono el original realimenta mas fuerte que en estereo (medido)
         int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
         const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : mr)
                           * std::min (1.f, std::max (0.25f, std::pow (std::fabs (P.shift) / 12.f, 1.5f)));
