@@ -136,7 +136,7 @@ private:
     float lfoPh[kLines] {}; float lfoInc = 0.f, modSamples = 0.f;
     float fbSig[2] {};
     PitchShifter psL, psR;
-    Biquad curve[2][kCurve], hp[2], lp[2];
+    Biquad curve[2][kCurve], hp[2], lp[2], fbLp[2][2], fbHp[2][2];
     float sizeSm = 1.f;
     // puerta 80s
     bool gateOpen = false; float gateTime = 0.f, gateGain = 0.f, attackGain = 0.f; float envIn = 0.f;

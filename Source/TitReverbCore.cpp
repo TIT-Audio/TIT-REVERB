@@ -59,7 +59,7 @@ void Reverb::reset()
     for (auto& a : apA) a.d.clear();
     for (auto& a : apB) a.d.clear();
     for (int i = 0; i < kLines; ++i) { line[i].clear(); f1[i] = f2[i] = f3[i] = OnePole(); lfoPh[i] = (float) i * 0.7853981f; }
-    psL.clear(); psR.clear(); fbSig[0] = fbSig[1] = 0.f;
+    psL.clear(); psR.clear(); fbSig[0] = fbSig[1] = 0.f; for (auto& c : fbLp) for (auto& q : c) q.z1 = q.z2 = 0.f; for (auto& c : fbHp) for (auto& q : c) q.z1 = q.z2 = 0.f;
     for (int c = 0; c < 2; ++c) { for (auto& b : curve[c]) b.reset(); hp[c].reset(); lp[c].reset(); }
     gateOpen = false; gateTime = 0.f; gateGain = 0.f; attackGain = 0.f; envIn = 0.f; preSamples = -1.f;
 }
@@ -72,6 +72,16 @@ void Reverb::updateDerived()
     float decay = std::max (0.05f, P.decay);
     float size = std::max (0.2f, P.size) * V.sizeScale;
     if (P.mode == Shim) { decay = V.baseDecay * shimSizeRatio (P.size); size = (0.6f + 0.8f * P.size) * V.sizeScale; }
+    float fbMul[4] = { 1.f, 1.f, 1.f, 1.f };
+    if (P.mode == Shim)
+    {   // medido: con feedback la cola se alarga (por bandas) con poco aumento de nivel; se reproduce alargando el tiempo de caida
+        static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f };
+        static const float tab[4][5] = { { 1.f, 1.15f, 1.55f, 1.45f, 1.45f }, { 1.f, 1.21f, 1.54f, 1.75f, 1.75f }, { 1.f, 1.20f, 1.44f, 1.88f, 1.88f }, { 1.f, 1.15f, 1.32f, 1.82f, 1.82f } };
+        const float fq = std::min (0.95f, std::max (0.f, P.feedback)); int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
+        const float u = (fq - xs[k]) / (xs[k + 1] - xs[k]);
+        const float wsh = std::pow (std::min (1.f, std::fabs (P.shift) / 12.f), 1.3f) * (P.stereoShim ? 1.f : 0.5f);   // el alargamiento medido es con +12; con menos desplazamiento y en mono es menor
+        for (int b = 0; b < 4; ++b) fbMul[b] = 1.f + (tab[b][k] + (tab[b][k + 1] - tab[b][k]) * u - 1.f) * wsh;
+    }
     const float bandMul[4] = { P.bass, 1.f, std::sqrt (std::max (0.05f, P.damp)), std::max (0.05f, P.damp) };
     for (int i = 0; i < kLines; ++i)
     {
@@ -79,7 +89,7 @@ void Reverb::updateDerived()
         const float d = curLen[i] / (float) fs;
         for (int k = 0; k < 4; ++k)
         {
-            const float rt = std::max (0.02f, decay * V.rtBand[k] * bandMul[k]);
+            const float rt = std::max (0.02f, decay * V.rtBand[k] * bandMul[k] * fbMul[k]);
             g[i][k] = std::pow (10.f, -3.f * d / rt);
         }
     }
@@ -96,6 +106,8 @@ void Reverb::updateDerived()
         hp[c].highpass (fs, std::min (std::max (P.lowCutHz, 10.f), 2000.f));
         lp[c].lowpass (fs, std::min (std::max (P.highCutHz, 500.f), 0.45f * (float) fs));
     }
+    for (int c = 0; c < 2; ++c) for (int q = 0; q < 2; ++q) fbLp[c][q].lowpass (fs, std::min (std::max (P.highCutHz, 1000.f), 0.45f * (float) fs));   // el desplazamiento sube una octava cada vuelta: el corte agudo evita que se acumule
+    for (int c = 0; c < 2; ++c) for (int q = 0; q < 2; ++q) fbHp[c][q].highpass (fs, 150.0);   // las componentes muy graves se mapean sobre si mismas al desplazar y se acumularian
     wetGain = dbToLin (V.outGainDb);
 }
 
@@ -165,10 +177,12 @@ void Reverb::process (float& l, float& r)
         if (P.stereoShim) { a = psL.process (wl, ratio); b = psR.process (wr, ratio); }
         else { a = b = psL.process (0.5f * (wl + wr), ratio); }
         const float fq = std::min (0.95f, std::max (0.f, P.feedback));
-        static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.00544f, 0.00648f, 0.00626f, 0.00632f };
+        static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f }, ys[5] = { 0.f, 0.022f, 0.080f, 0.092f, 0.098f };
+        const float mr = 2.5f;   // en mono el original realimenta mas fuerte que en estereo (medido)
         int k = 0; while (k < 3 && fq > xs[k + 1]) ++k;
-        const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : kShimMonoRatio)
-                          * std::min (1.f, std::max (0.15f, std::fabs (P.shift) / 4.f));   // con poco desplazamiento el bucle es coherente: se baja para que no se dispare
+        const float fb = (ys[k] + (ys[k + 1] - ys[k]) * (fq - xs[k]) / (xs[k + 1] - xs[k])) * (P.stereoShim ? 1.f : mr)
+                          * std::min (1.f, std::max (0.15f, std::fabs (P.shift) / 4.f));
+        a = fbHp[0][1].process (fbHp[0][0].process (fbLp[0][1].process (fbLp[0][0].process (a)))); b = fbHp[1][1].process (fbHp[1][0].process (fbLp[1][1].process (fbLp[1][0].process (b))));
         auto clip = [] (float v) { return v > 2.f ? 2.f : v < -2.f ? -2.f : v; };
         fbSig[0] = clip (a * fb); fbSig[1] = clip (b * fb);
     }
