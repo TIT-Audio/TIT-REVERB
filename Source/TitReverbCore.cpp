@@ -14,7 +14,7 @@ Voicing voicingFor (int mode)
     {
         case M80s: { const float r[4] = { 1.853f, 0.579f, 1.227f, 0.775f }, c[kCurve] = { -16.66f, -8.47f, 6.47f, -1.48f, 2.21f, 0.98f, -1.70f, 1.70f, -3.52f }; set (r, c, 0.1434f, 34.0f, 0.461f, 0.60f);  break; }
         case Air: { const float r[4] = { 0.977f, 1.068f, 1.124f, 0.396f }, c[kCurve] = { -3.84f, -4.38f, -3.76f, -4.10f, -3.89f, -3.66f, -3.43f, 0.99f, -18.88f }; set (r, c, 0.1277f, 40.7f, 2.910f, 1.00f);  v.outGainDb = 4.f; break; }
-        case Plate: { const float r[4] = { 1.034f, 1.078f, 1.115f, 0.372f }, c[kCurve] = { 1.21f, 3.33f, 1.53f, -2.92f, 0.20f, -0.64f, -1.78f, -4.07f, -10.59f }; set (r, c, 0.0684f, 22.9f, 3.180f, 0.80f);  break; }
+        case Plate: { const float r[4] = { 1.034f, 1.078f, 1.115f, 0.372f }, c[kCurve] = { 1.21f, 3.33f, 1.53f, -2.92f, 0.20f, -0.64f, -1.78f, -4.07f, -10.59f }; set (r, c, 0.0684f, 22.9f, 3.04f, 0.80f);  break; }
         case Chamber: { const float r[4] = { 0.767f, 1.062f, 3.756f, 0.223f }, c[kCurve] = { 0.66f, -3.15f, 7.72f, -3.27f, 0.91f, 1.27f, -1.96f, 0.24f, -19.96f }; set (r, c, 0.0607f, 5.0f, 2.930f, 1.00f);  break; }
         case Hall: { const float r[4] = { 1.110f, 0.914f, 1.584f, 0.374f }, c[kCurve] = { -23.04f, -12.41f, -7.88f, -5.70f, -4.11f, -3.68f, -4.17f, -4.99f, -5.73f }; set (r, c, 0.1000f, 8.3f, 2.000f, 1.40f);  break; }
         case Room: { const float r[4] = { 1.003f, 1.055f, 1.068f, 0.694f }, c[kCurve] = { -1.17f, -1.61f, 2.20f, -0.64f, 0.30f, 0.08f, -0.04f, -0.30f, 0.83f }; set (r, c, 0.2700f, 9.2f, 1.980f, 1.20f); v.outGainDb = -0.5f; break; }
@@ -81,6 +81,24 @@ void Reverb::updateDerived()
     float size = std::max (0.2f, P.size) * V.sizeScale;
     if (P.mode == Shim) { decay = V.baseDecay * shimSizeRatio (P.size); size = (0.6f + 0.8f * P.size) * V.sizeScale; }
     float fbMul[4] = { 1.f, 1.f, 1.f, 1.f };
+    float plateMul[4] = { 1.f, 1.f, 1.f, 1.f };
+    if (P.mode == Plate)
+    {   // en Plate el mando va en segundos de RT total, igual que la regleta Reverb Time de la referencia (medido en 7 posiciones: min, 1, 2, 3, 4, 4.5, 5);
+        // cada banda (125, 500, 2k, 8k) crece distinto: los graves se alargan mucho y los agudos casi nada
+        static const float tt[7] = { 1.24f, 1.37f, 2.21f, 3.04f, 3.56f, 3.87f, 4.10f };
+        static const float bt[4][7] = { { 0.81f, 0.98f, 2.02f, 3.34f, 4.33f, 4.72f, 5.11f }, { 0.85f, 1.02f, 2.22f, 3.28f, 3.85f, 4.18f, 4.43f },
+                                        { 1.32f, 1.52f, 2.33f, 2.72f, 2.82f, 2.86f, 2.88f }, { 1.14f, 1.23f, 1.54f, 1.58f, 1.58f, 1.58f, 1.58f } };
+        const float t = std::max (0.1f, P.decay);
+        decay = 3.18f;   // decay interno que da la marca 3 (RT 3.04)
+        for (int b = 0; b < 4; ++b)
+        {
+            float v;
+            if (t <= tt[0]) v = bt[b][0] * t / tt[0];
+            else if (t >= tt[6]) v = bt[b][6] + (bt[b][6] - bt[b][4]) / (tt[6] - tt[4]) * (t - tt[6]);
+            else { int k = 0; while (k < 5 && t > tt[k + 1]) ++k; v = bt[b][k] + (bt[b][k + 1] - bt[b][k]) * (t - tt[k]) / (tt[k + 1] - tt[k]); }
+            plateMul[b] = std::max (0.05f, v) / bt[b][3];
+        }
+    }
     if (P.mode == Shim)
     {   // medido: con feedback la cola se alarga (por bandas) con poco aumento de nivel; se reproduce alargando el tiempo de caida
         static const float xs[5] = { 0.f, 0.25f, 0.5f, 0.76f, 0.95f };
@@ -98,7 +116,7 @@ void Reverb::updateDerived()
         const float d = curLen[i] / (float) fs;
         for (int k = 0; k < 4; ++k)
         {
-            const float rt = std::max (0.02f, decay * V.rtBand[k] * bandMul[k] * fbMul[k]);
+            const float rt = std::max (0.02f, decay * V.rtBand[k] * bandMul[k] * fbMul[k] * plateMul[k]);
             g[i][k] = std::pow (10.f, -3.f * d / rt);
         }
     }
