@@ -106,16 +106,25 @@ titrev::Params TitReverbProcessor::currentParams() const
     p.feedback = g ("feedback"); p.shift = g ("shift"); p.stereoShim = g ("shimStereo") > 0.5f;
     if (p.mode == Chamber)
     {   // Chamber: 2 / 4 / 6 / 7 (tiempo de caida medido) y micro 1..4 (color)
-        static const float cm[4] = { 0.957f, 1.f, 1.257f, 1.565f }; static const float tilt[4] = { -2.7f, -0.2f, 0.f, -5.1f };
-        p.decay *= cm[juce::jlimit (0, 3, (int) g ("chamber"))];
-        const float t = tilt[juce::jlimit (0, 3, (int) g ("mic"))];
-        for (int k = 0; k < kCurve; ++k) p.curveDb[k] += k < 3 ? t * (k == 2 ? 0.6f : 1.f) : (k > 5 ? -t * 0.5f : 0.f);
-        {   // POSITION (deslizador minimum..maximum): medido en 5 posiciones. Hacia MIN: mas sonido directo y primeras reflexiones (+10,7 dB), inicio ~7 ms antes, mas graves (+8 dB a 125 Hz), algo mas de agudos y cola ~0,2 s mas corta
+        // medido con una voz (audio seco VOX) en las 4 chambers: tiempo de caida, color de cada chamber y color de cada micro respecto al micro 3
+        static const float cm[4] = { 0.896f, 0.882f, 1.061f, 1.344f };
+        static const float base5[4][5] = { { -0.1f, 2.5f, 3.2f, 4.4f, 3.8f }, { 1.8f, 3.6f, 3.0f, 3.0f, 2.6f }, { 1.6f, 4.3f, 2.6f, 0.7f, -0.5f }, { -3.2f, -0.4f, -0.2f, 2.0f, 7.5f } };   // dB en 100-300, 300-1k, 1-3k, 3-8k, 8-16k
+        static const float mic5[4][4][5] = {
+            { { -0.6f, -1.2f, -0.9f, 0.8f, 2.2f }, { -3.3f, -0.7f, -0.8f, 0.1f, -3.5f }, { 0, 0, 0, 0, 0 }, { -3.2f, -1.6f, -1.8f, 0.5f, 2.8f } },
+            { { -1.9f, 0.8f, 0.8f, 0.8f, 0.6f }, { -2.7f, 1.0f, 1.1f, 0.9f, -2.6f }, { 0, 0, 0, 0, 0 }, { -4.5f, -0.5f, -0.6f, 0.3f, 1.9f } },
+            { { -0.3f, -0.6f, -0.3f, -0.5f, 0.f }, { -1.8f, 0.2f, 0.6f, 0.1f, -1.7f }, { 0, 0, 0, 0, 0 }, { -1.9f, -1.1f, -0.4f, 0.f, 5.3f } },
+            { { 0.5f, 3.7f, 1.1f, -0.5f, -5.2f }, { 10.f, 5.4f, 2.1f, -1.3f, -5.8f }, { 0, 0, 0, 0, 0 }, { 0.7f, 3.3f, 0.9f, -0.7f, -3.2f } } };
+        const int ch = juce::jlimit (0, 3, (int) g ("chamber")), mc = juce::jlimit (0, 3, (int) g ("mic"));
+        p.decay *= cm[ch];
+        float d5[5]; for (int k = 0; k < 5; ++k) d5[k] = base5[ch][k] + mic5[ch][mc][k];
+        const float c9[kCurve] = { 0.5f * d5[0], d5[0], d5[0], d5[1], 0.5f * (d5[1] + d5[2]), d5[2], d5[3], d5[3], d5[4] };
+        for (int k = 0; k < kCurve; ++k) p.curveDb[k] += 0.67f * c9[k];   // las bandas de octava se solapan: 0.67 da el cambio medido
+        {   // POSITION (deslizador minimum..maximum): hacia MIN algo mas de directo y primeras reflexiones, inicio ~7 ms antes, algo mas de graves y agudos (medido con impulsos y con voz; con voz el efecto es pequeno)
             const float d = 1.f - juce::jlimit (0.f, 1.f, g ("position"));
-            static const float pc[kCurve] = { 2.6f, 7.9f, 1.7f, 0.6f, 0.9f, 2.8f, 1.4f, 1.7f, 3.1f };
+            static const float pc[kCurve] = { 0.7f, 2.0f, 0.4f, 0.2f, 0.2f, 0.7f, 0.4f, 0.4f, 0.8f };   // con voz el efecto es mucho menor que con impulsos
             const float cd = std::pow (d, 2.1f);
             for (int k = 0; k < kCurve; ++k) p.curveDb[k] += pc[k] * cd;
-            p.earlyMul *= std::pow (10.f, 10.7f * std::pow (d, 2.2f) / 20.f);
+            p.earlyMul *= std::pow (10.f, 4.f * std::pow (d, 2.2f) / 20.f);
             p.predelayMs = std::max (0.f, p.predelayMs - 7.f * d);
             p.decay *= 1.f - 0.05f * d * d * d * d;
         }
